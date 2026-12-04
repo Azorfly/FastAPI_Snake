@@ -64,7 +64,13 @@ pip install -r requirements.txt
 
 ### 2. Start PostgreSQL
 
-The app connects to `postgresql+psycopg://postgres:<password>@localhost:5432/postgres`. The URL is set in `app/db_session.py`, so use the same password there and in Docker:
+The app reads the database URL from the `DATABASE_URL` environment variable. Copy the example file and put your password in it:
+
+```bash
+cp .env.example .env
+```
+
+Use the same password in `.env` and in Docker:
 
 ```bash
 docker run -d --name snake-db -e POSTGRES_PASSWORD=<password> -p 5432:5432 postgres:16
