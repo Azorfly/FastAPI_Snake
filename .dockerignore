@@ -1,0 +1,25 @@
+# окружение и секреты
+venv/
+.env
+
+# служебное
+.git/
+.gitignore
+.dockerignore
+Dockerfile
+docker-compose.yml
+CLAUDE.md
+README.md
+.vscode/
+.idea/
+
+# кэш Python и pytest
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# не нужно для запуска приложения
+test/
+pytest.ini
+db/
+.env.example

@@ -19,14 +19,19 @@ A learning project where I study **HTTP**, **FastAPI**, **SQLAlchemy** and **tes
 - FastAPI, Pydantic, Uvicorn
 - PostgreSQL, SQLAlchemy 2.x, psycopg 3
 - pytest, testcontainers, httpx (`TestClient`)
-- Docker (for the database and the integration tests)
+- Docker, Docker Compose (for the app, the database and the integration tests)
 
 ## Project structure
 
 ```
 ├── main.py                      # App entry point, router + 404 handler for SnakeNotFound
+├── Dockerfile                   # Image for the API
+├── docker-compose.yml           # API + PostgreSQL
+├── .env.example                 # DATABASE_URL and POSTGRES_PASSWORD template
 ├── pytest.ini                   # pytest config (pythonpath = .)
 ├── requirements.txt
+├── db/
+│   └── init.sql                 # Creates the "snake" table on the first DB start
 ├── app/
 │   ├── api/v1/snakes.py         # Endpoints (HTTP layer), prefix /snake
 │   ├── services/snakes.py       # Business logic, maps DB objects to Pydantic schemas
@@ -50,54 +55,42 @@ HTTP request → router (app/api) → SnakeService (app/services) → repository
 - The ORM model uses `id / name / age / added`, the API uses `snake_id / snake_name / snake_age / added`. The service converts between them (`db_to_pydantic`).
 - If a snake is not found, the repository raises `SnakeNotFound`, and the handler in `main.py` turns it into a `404`.
 
-## Run locally
-
-### 1. Install
+## Run with Docker Compose
 
 ```bash
 git clone https://github.com/Azorfly/FastAPI_Snake.git
 cd FastAPI_Snake
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-```
-
-### 2. Start PostgreSQL
-
-The app reads the database URL from the `DATABASE_URL` environment variable. Copy the example file and put your password in it:
-
-```bash
-cp .env.example .env
-```
-
-Use the same password in `.env` and in Docker:
-
-```bash
-docker run -d --name snake-db -e POSTGRES_PASSWORD=<password> -p 5432:5432 postgres:16
-```
-
-### 3. Create the table
-
-The app does not create tables on startup, so create the table once:
-
-```sql
-CREATE TABLE snake (
-    id    SERIAL PRIMARY KEY,
-    name  VARCHAR(100) NOT NULL,
-    age   INTEGER      NOT NULL,
-    added DATE         NOT NULL DEFAULT CURRENT_DATE
-);
-```
-
-For example: `docker exec -it snake-db psql -U postgres`, then paste the SQL.
-
-### 4. Run the server
-
-```bash
-uvicorn main:app --reload
+cp .env.example .env          # put your password in both lines
+docker compose up -d --build
 ```
 
 Open http://127.0.0.1:8000/docs to try the API in your browser.
+
+Compose starts two containers:
+
+- `snake_container`: PostgreSQL 19, published on host port **5433**. The data lives in the named volume `snake_pgdata`, so it survives `docker compose down`. Only `docker compose down -v` deletes it.
+- `snake_app`: the API built from the `Dockerfile`, on port **8000**. It starts only after the database passes its healthcheck (`pg_isready`), and it connects to the host `db` (the compose service name), not to `localhost`.
+
+On the first start (empty volume), Postgres runs `db/init.sql`, which creates the `snake` table. If you change that file later, the change is applied only after the volume is recreated.
+
+```bash
+docker compose logs -f app    # app logs
+docker compose down           # stop and remove containers, keep data
+```
+
+## Run locally (without the app container)
+
+Useful for development with `--reload`. Start only the database, then run the app from a virtualenv:
+
+```bash
+docker compose up -d db
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+uvicorn main:app --reload
+```
+
+The app reads `DATABASE_URL` from `.env` (`localhost:5433`). Stop the `app` container first if it is running: both use port 8000.
 
 ## Endpoints
 
@@ -185,7 +178,7 @@ pytest test/integration   # integration tests (Docker must be running)
 
 - **Unit tests** (`test/unit/`): test `SnakeService` with the repository replaced by mocks.
 - **Integration tests** (`test/integration/`):
-  - `testcontainers` starts a fresh `postgres:16` container once per test run, and the tables are created from the ORM model.
+  - `testcontainers` starts a fresh `postgres:19` container once per test run, and the tables are created from the ORM model.
   - Each test runs inside a transaction that is rolled back afterwards, so tests don't see each other's data.
   - Test data is seeded with a fixture, not through the code under test.
   - `TestClient` sends real HTTP requests to the app, and `app.dependency_overrides` points `get_session` at the test database.
@@ -193,6 +186,5 @@ pytest test/integration   # integration tests (Docker must be running)
 
 ## Known limitations
 
-- The database URL is hard-coded in `app/db_session.py`.
-- No migrations yet: the table is created by hand.
+- No migrations yet: the table is created once by `db/init.sql`.
 - Validation checks types only: an empty name or a negative age is accepted.
