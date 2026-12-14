@@ -4,3 +4,6 @@ __pycache__/
 .env
 Tar-Wrapper/
 CLAUDE.md
+.pytest_cache/
+.vscode/
+.idea/

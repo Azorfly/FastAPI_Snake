@@ -11,7 +11,7 @@ from app.db_session import get_session
 
 @pytest.fixture(scope="session")
 def engine():
-    with PostgresContainer("postgres:16", driver="psycopg") as pg:
+    with PostgresContainer("postgres:19", driver="psycopg") as pg:
         DATABASE_URL = pg.get_connection_url()
         engine = create_engine(DATABASE_URL)
         Base.metadata.create_all(engine)

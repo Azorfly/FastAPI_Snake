@@ -1,0 +1,6 @@
+CREATE TABLE snake (
+    id    SERIAL PRIMARY KEY,
+    name  VARCHAR(100) NOT NULL,
+    age   INTEGER      NOT NULL,
+    added DATE         NOT NULL DEFAULT CURRENT_DATE
+);
